@@ -68,9 +68,11 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
         'path-exclude=/usr/share/locale/*' \
         'path-include=/usr/share/locale/en*' \
         > /etc/dpkg/dpkg.cfg.d/01-slim \
+    # libatomic1: needed by the Node.js binary bundled in the Playwright wheel.
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        libatomic1 \
         tini \
         fontconfig \
         fonts-liberation \
@@ -83,6 +85,13 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
     && pip install "playwright==${PLAYWRIGHT_VERSION}" \
     && mkdir -p "${PLAYWRIGHT_BROWSERS_PATH}" \
     && playwright install --with-deps ${PLAYWRIGHT_INSTALL_FLAGS} chromium \
+    # Playwright's --with-deps also pulls in fonts that fontconfig ranks above
+    # Noto for Korean, Arabic and Devanagari. Drop them so Noto is used.
+    && apt-get purge -y \
+        fonts-freefont-ttf \
+        fonts-ipafont-gothic \
+        fonts-tlwg-loma-otf \
+        fonts-wqy-zenhei \
     && if [ "${STRIP_CHROMIUM_LOCALES}" = "true" ]; then \
          find "${PLAYWRIGHT_BROWSERS_PATH}" -type d -name locales -path '*chrome*' \
            -exec find {} -type f -name '*.pak' ! -name 'en-US.pak' -delete \; ; \

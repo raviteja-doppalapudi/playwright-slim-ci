@@ -102,6 +102,13 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
     && mkdir -p /opt/playwright "${PLAYWRIGHT_BROWSERS_PATH}" \
     && npm install --prefix /opt/playwright --omit=dev --no-save "playwright@${PLAYWRIGHT_VERSION}" \
     && /opt/playwright/node_modules/.bin/playwright install --with-deps ${PLAYWRIGHT_INSTALL_FLAGS} chromium \
+    # Playwright's --with-deps also pulls in fonts that fontconfig ranks above
+    # Noto for Korean, Arabic and Devanagari. Drop them so Noto is used.
+    && apt-get purge -y \
+        fonts-freefont-ttf \
+        fonts-ipafont-gothic \
+        fonts-tlwg-loma-otf \
+        fonts-wqy-zenhei \
     && if [ "${STRIP_CHROMIUM_LOCALES}" = "true" ]; then \
          find "${PLAYWRIGHT_BROWSERS_PATH}" -type d -name locales -path '*chrome*' \
            -exec find {} -type f -name '*.pak' ! -name 'en-US.pak' -delete \; ; \

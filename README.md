@@ -193,7 +193,8 @@ spec:
 | `fonts-noto-cjk` | Chinese, Japanese, Korean |
 | `fonts-noto-color-emoji` | Color emoji |
 
-Plus the fonts Playwright's own `--with-deps` installs for Chromium. The smoke test fails the build
+Playwright's own `--with-deps` also installs FreeFont, WenQuanYi Zen Hei, IPAGothic and Loma. The build
+removes them again because fontconfig can rank them above Noto. The smoke test fails the build
 if any of the sample scripts falls back to a non-Noto font or if emoji render in monochrome.
 
 ## Verify what you pull
