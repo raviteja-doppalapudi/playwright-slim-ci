@@ -28,6 +28,9 @@ ARG PLAYWRIGHT_INSTALL_FLAGS=""
 # changes localized browser UI strings (e.g. form validation bubbles) in
 # screenshots of non-English locales, so it is off by default.
 ARG STRIP_CHROMIUM_LOCALES=false
+# npm 10.x bundles cross-spawn 7.0.6 (CVE-2026-137199), which fails the Trivy
+# gate. This 7.x release replaces it. Remove once Node 22's npm ships >= 7.1.0.
+ARG CROSS_SPAWN_VERSION=7.1.2
 ARG PWUSER_UID=1001
 ARG PWUSER_GID=1001
 # Filled in by CI; informational only.
@@ -85,6 +88,10 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
     && if [ -e /usr/local/lib/node_modules/corepack/dist/corepack.js ]; then \
          ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack; \
        fi \
+    # Patch npm's bundled cross-spawn in place (its nested `which` stays).
+    && npm install --prefix /tmp/cross-spawn --no-save "cross-spawn@${CROSS_SPAWN_VERSION}" \
+    && cp -R /tmp/cross-spawn/node_modules/cross-spawn/. \
+         /usr/local/lib/node_modules/npm/node_modules/cross-spawn/ \
     # 2. Base packages: TLS roots, tini (PID 1) and fonts for visual parity.
     && apt-get update \
     && apt-get install -y --no-install-recommends \
