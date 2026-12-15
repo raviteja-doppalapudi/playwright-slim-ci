@@ -136,7 +136,15 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
     && chown -R pwuser:0 "${PLAYWRIGHT_BROWSERS_PATH}" /home/pwuser \
     && chmod -R g=u,a+rX "${PLAYWRIGHT_BROWSERS_PATH}" /home/pwuser \
     && chmod 0755 /usr/local/bin/entrypoint.sh \
+    # Font caches. Image layers keep whole-second mtimes but fontconfig compares
+    # nanoseconds, so round the directories first or every cache is rejected.
+    # Chromium bundles its own fontconfig with another cache format: launch it
+    # once as root so that cache lands in /var/cache/fontconfig too. Without
+    # this, the first launch in every container rescans all fonts (~200 ms).
+    && find /usr/share/fonts /usr/local/share/fonts -type d -exec touch -d "@$(date +%s)" {} + \
     && fc-cache -f >/dev/null \
+    && mkdir -p /tmp/warm-home \
+    && HOME=/tmp/warm-home node -e 'require("/opt/playwright/node_modules/playwright").chromium.launch().then((b) => b.close())' \
     # 7. Strip everything that is not needed at runtime.
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \

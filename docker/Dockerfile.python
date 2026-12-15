@@ -109,7 +109,15 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
     && chown -R pwuser:0 "${PLAYWRIGHT_BROWSERS_PATH}" "${VIRTUAL_ENV}" /home/pwuser \
     && chmod -R g=u,a+rX "${PLAYWRIGHT_BROWSERS_PATH}" "${VIRTUAL_ENV}" /home/pwuser \
     && chmod 0755 /usr/local/bin/entrypoint.sh \
+    # Font caches. Image layers keep whole-second mtimes but fontconfig compares
+    # nanoseconds, so round the directories first or every cache is rejected.
+    # Chromium bundles its own fontconfig with another cache format: launch it
+    # once as root so that cache lands in /var/cache/fontconfig too. Without
+    # this, the first launch in every container rescans all fonts (~200 ms).
+    && find /usr/share/fonts /usr/local/share/fonts -type d -exec touch -d "@$(date +%s)" {} + \
     && fc-cache -f >/dev/null \
+    && mkdir -p /tmp/warm-home \
+    && HOME=/tmp/warm-home python -c 'from playwright.sync_api import sync_playwright as s; p = s().start(); p.chromium.launch().close(); p.stop()' \
     && find "${VIRTUAL_ENV}" -depth -type d -name __pycache__ -exec rm -rf {} + \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \

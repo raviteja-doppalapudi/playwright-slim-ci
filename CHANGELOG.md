@@ -29,3 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sync with automatic tags and releases; weekly security rebuild; PR checks.
 - `scripts/check-upstream.sh`, `scripts/benchmark.sh`, `Makefile`, CI examples for
   GitHub Actions, GitLab CI and Docker Compose.
+
+### Fixed
+
+- Font caches shipped in both images are now valid and include Chromium's own cache
+  format, so the first Chromium launch in a container no longer rescans all fonts
+  (about 265 ms down to 50 ms on amd64). The smoke tests check for this.

@@ -9,7 +9,8 @@
 //   4. A Playwright trace can be recorded and saved
 //   5. Several heavy pages render at once without a crash. Run the container
 //      with --shm-size=64m to prove /dev/shm resilience.
-//   6. Inside the image: tini is PID 1, we are not root, browsers are readable
+//   6. Inside the image: the shipped font cache is used (no rescan on launch),
+//      tini is PID 1, we are not root, browsers are readable
 //
 // Usage:
 //   docker run --rm --shm-size=64m -v "$PWD/tests:/tests:ro" IMAGE node /tests/smoke-test.mjs
@@ -18,7 +19,7 @@
 //   SMOKE_PAGES      number of concurrent heavy pages for the shm test (default: 4)
 
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -62,6 +63,17 @@ function mountSizeMiB(mount) {
     return Math.round(Number(out.split(/\s+/)[1]) / 1024);
   } catch {
     return null;
+  }
+}
+
+// Per-user fontconfig caches. Fontconfig only writes these when it rejects the
+// caches shipped in /var/cache/fontconfig and has to rescan the fonts.
+function userFontCaches() {
+  const base = process.env.XDG_CACHE_HOME || path.join(process.env.HOME || '/tmp', '.cache');
+  try {
+    return readdirSync(path.join(base, 'fontconfig')).filter((f) => f.includes('.cache-'));
+  } catch {
+    return [];
   }
 }
 
@@ -117,6 +129,7 @@ async function main() {
   console.log(`playwright-slim-ci smoke test: playwright ${pwVersion}, node ${process.version}`);
   console.log(`/dev/shm: ${mountSizeMiB('/dev/shm') ?? '?'} MiB, output: ${OUT}`);
 
+  const fontCachesBefore = new Set(userFontCaches());
   let browser;
   await check('chromium launches', async () => {
     const t0 = Date.now();
@@ -124,6 +137,15 @@ async function main() {
     return `Chromium ${browser.version()} in ${Date.now() - t0} ms`;
   });
   if (!browser) return finish();
+
+  // Root can write to the system cache, so a rescan would go unnoticed there.
+  if (IN_IMAGE && process.getuid() !== 0) {
+    await check('image: shipped font cache is used', async () => {
+      const rebuilt = userFontCaches().filter((f) => !fontCachesBefore.has(f));
+      assert(rebuilt.length === 0, `Chromium rescanned fonts and wrote ${rebuilt.length} cache files`);
+      return 'no rescan on launch';
+    });
+  }
 
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: 1 });
   await context.tracing.start({ screenshots: true, snapshots: true });

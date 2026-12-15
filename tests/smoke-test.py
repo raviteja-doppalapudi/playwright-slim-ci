@@ -2,7 +2,8 @@
 """playwright-slim-ci smoke test (Python).
 
 Checks the sync and async Playwright APIs can launch Chromium, render
-CJK/emoji text with the bundled Noto fonts, and write a screenshot.
+CJK/emoji text with the bundled Noto fonts, and write a screenshot. Inside the
+image it also checks that launching Chromium uses the shipped font cache.
 
 Usage:
     docker run --rm --shm-size=64m -v "$PWD/tests:/tests:ro" IMAGE-python python /tests/smoke-test.py
@@ -44,6 +45,12 @@ def record(name: str, started: float, ok: bool, detail: str) -> None:
 def valid_png(path: Path) -> bool:
     data = path.read_bytes()
     return len(data) > 100 and data[:8] == PNG_MAGIC
+
+
+def user_font_caches() -> set[str]:
+    """Per-user fontconfig caches, written only when the shipped ones are rejected."""
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.environ.get("HOME") or "/tmp", ".cache")
+    return {p.name for p in Path(base, "fontconfig").glob("*.cache-*")}
 
 
 def sync_checks() -> None:
@@ -99,7 +106,13 @@ async def async_checks() -> None:
         record("async: 3 concurrent pages + screenshots", started, False, repr(exc))
 
 
-def image_checks() -> None:
+def image_checks(font_caches_before: set[str]) -> None:
+    # Root can write to the system cache, so a rescan would go unnoticed there.
+    if os.getuid() != 0:
+        started = time.monotonic()
+        rebuilt = user_font_caches() - font_caches_before
+        detail = f"Chromium rescanned fonts and wrote {len(rebuilt)} cache files" if rebuilt else "no rescan on launch"
+        record("image: shipped font cache is used", started, not rebuilt, detail)
     started = time.monotonic()
     pid1 = Path("/proc/1/comm").read_text().strip()
     ok = pid1 in ("tini", "docker-init") or os.environ.get("SMOKE_SKIP_PID1") == "1"
@@ -114,10 +127,11 @@ def image_checks() -> None:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     print(f"playwright-slim-ci python smoke test: python {sys.version.split()[0]}, output: {OUT}")
+    font_caches_before = user_font_caches()
     sync_checks()
     asyncio.run(async_checks())
     if IN_IMAGE:
-        image_checks()
+        image_checks(font_caches_before)
 
     width = max(len(r[0]) for r in results)
     print()
