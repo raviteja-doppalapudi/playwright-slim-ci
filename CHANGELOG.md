@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to the images and tooling in this repository are listed
+here. Image releases follow Playwright's version numbers; each Playwright
+release also gets a GitHub release with pull and verification commands.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- `docker/Dockerfile.node`: Node.js 22 LTS + Playwright Chromium on `debian:bookworm-slim`.
+- `docker/Dockerfile.python`: Python 3.12 + Playwright Chromium (virtualenv at `/opt/venv`).
+- Chromium only (Firefox and WebKit are never downloaded); docs, man pages, apt lists
+  and non-English locales stripped in a single layer.
+- `tini` as PID 1, numeric non-root user `pwuser` (UID/GID 1001), group-0 permissions
+  for OpenShift random UIDs, `HOME` fallback for UIDs without a writable home.
+- Noto core, Noto CJK, Noto Color Emoji and Liberation fonts.
+- `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`, `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`.
+- OCI labels with Playwright version, Chromium version and revision, build date, git SHA;
+  `/etc/playwright-slim-ci/versions` and a `doctor` command.
+- Smoke tests: Chromium launch, font coverage checked through the DevTools protocol,
+  colour emoji, screenshots, trace, concurrent heavy pages on a 64 MB `/dev/shm`,
+  random-UID run (Node.js); sync + async APIs and fonts (Python).
+- Workflows: native amd64 + arm64 builds, smoke tests and Trivy gate per architecture,
+  push by digest, multi-arch manifests, keyless Cosign signing, SBOM and provenance
+  attestations, Trivy SARIF upload, optional Docker Hub mirror; 6-hourly upstream
+  sync with automatic tags and releases; weekly security rebuild; PR checks.
+- `scripts/check-upstream.sh`, `scripts/benchmark.sh`, `Makefile`, CI examples for
+  GitHub Actions, GitLab CI and Docker Compose.

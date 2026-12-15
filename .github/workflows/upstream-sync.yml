@@ -1,0 +1,121 @@
+# Every 6 hours: look for a new Playwright release on npm/PyPI and, if the image
+# for it is missing, build, test, sign and publish it, then tag the repo and cut
+# a GitHub release. Once a week the current version is rebuilt (force) so the
+# image picks up Debian security fixes; the dated tag keeps old builds addressable.
+name: upstream-sync
+
+on:
+  schedule:
+    - cron: "17 */6 * * *" # new upstream releases
+    - cron: "41 3 * * 1" # weekly security rebuild of the current version
+  workflow_dispatch:
+    inputs:
+      playwright_version:
+        description: "Check this version instead of npm latest"
+        required: false
+        type: string
+      force:
+        description: "Rebuild even if the tags already exist"
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check npm / PyPI vs. registry
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      variants: ${{ steps.plan.outputs.variants }}
+      new_release: ${{ steps.check.outputs.build_node }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check upstream
+        id: check
+        env:
+          PLAYWRIGHT_VERSION: ${{ inputs.playwright_version }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: scripts/check-upstream.sh
+
+      - name: Plan
+        id: plan
+        env:
+          FORCE: ${{ inputs.force || github.event.schedule == '41 3 * * 1' }}
+          BUILD_NODE: ${{ steps.check.outputs.build_node }}
+          BUILD_PYTHON: ${{ steps.check.outputs.build_python }}
+          PYPI_AVAILABLE: ${{ steps.check.outputs.pypi_available }}
+        run: |
+          variants=()
+          if [[ "$BUILD_NODE" == true || "$FORCE" == true ]]; then variants+=(node); fi
+          if [[ "$BUILD_PYTHON" == true || ( "$FORCE" == true && "$PYPI_AVAILABLE" == true ) ]]; then variants+=(python); fi
+          joined=$(IFS=,; echo "${variants[*]}")
+          echo "variants=${joined}" | tee -a "$GITHUB_OUTPUT"
+          if [[ -z "$joined" ]]; then
+            echo "Nothing to build: images for this version are already published." >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "Building **${joined}** for Playwright **${{ steps.check.outputs.version }}**" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    name: Build and publish
+    needs: check
+    if: needs.check.outputs.variants != ''
+    uses: ./.github/workflows/build-and-push.yml
+    with:
+      playwright_version: ${{ needs.check.outputs.version }}
+      variants: ${{ needs.check.outputs.variants }}
+      push: true
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      security-events: write
+    secrets: inherit
+
+  release:
+    name: Tag and release
+    needs: [check, build]
+    if: needs.check.outputs.new_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Tags created with GITHUB_TOKEN do not trigger build-and-push again.
+      - name: Create tag and GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag="v${VERSION}"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $tag already exists"; exit 0
+          fi
+          image="ghcr.io/${REPO}"
+          notes=$(cat <<EOF
+          Images for [Playwright ${VERSION}](https://github.com/microsoft/playwright/releases/tag/v${VERSION}) (Chromium only, linux/amd64 + linux/arm64).
+
+          \`\`\`sh
+          docker pull ${image}:v${VERSION}
+          docker pull ${image}:v${VERSION}-python
+          \`\`\`
+
+          Verify the signature:
+
+          \`\`\`sh
+          cosign verify ${image}:v${VERSION} \\
+            --certificate-identity-regexp '^https://github.com/${REPO}/.github/workflows/build-and-push.yml@' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          \`\`\`
+          EOF
+          )
+          gh release create "$tag" --repo "$REPO" --target "$GITHUB_SHA" \
+            --title "Playwright ${VERSION}" --notes "$notes"

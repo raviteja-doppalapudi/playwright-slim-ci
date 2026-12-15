@@ -1,0 +1,59 @@
+# Copy to .github/workflows/e2e.yml in your project.
+#
+# Keep the image tag and the @playwright/test version in package.json in step:
+# the image ships the browsers for exactly that Playwright release.
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0
+      # Shares the host IPC namespace, so Chromium gets a full-size /dev/shm.
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+
+      # Browsers are already in the image and PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+      # is set, so this never downloads Chromium again.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npx playwright test --shard=${{ matrix.shard }}/4
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  # Same thing for pytest-playwright projects.
+  playwright-python:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0-python
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      # /opt/venv is on PATH and owned by the image user, so plain pip works.
+      - run: pip install -r requirements.txt
+      - run: pytest --browser chromium --tracing retain-on-failure

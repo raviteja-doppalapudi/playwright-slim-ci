@@ -1,0 +1,118 @@
+# syntax=docker/dockerfile:1.7
+#
+# playwright-slim-ci : Python 3.12 + Playwright Chromium (Debian bookworm slim)
+#
+#   docker build -f docker/Dockerfile.python \
+#     --build-arg PLAYWRIGHT_VERSION=1.66.0 \
+#     -t playwright-slim-ci:dev-python .
+#
+# The base is the official python:<ver>-slim-bookworm image, which is itself
+# built FROM debian:bookworm-slim (glibc, no musl surprises). Playwright lives
+# in a virtualenv at /opt/venv that pwuser owns, so `pip install` works rootless.
+
+ARG PYTHON_VERSION=3.12
+ARG DEBIAN_RELEASE=bookworm
+
+FROM python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE}
+
+ARG PLAYWRIGHT_VERSION
+# See Dockerfile.node for what these two do.
+ARG PLAYWRIGHT_INSTALL_FLAGS=""
+ARG STRIP_CHROMIUM_LOCALES=false
+ARG PWUSER_UID=1001
+ARG PWUSER_GID=1001
+ARG CHROMIUM_VERSION=unknown
+ARG CHROMIUM_REVISION=unknown
+ARG BUILD_DATE=unknown
+ARG VCS_REF=unknown
+ARG DEBIAN_RELEASE
+
+LABEL org.opencontainers.image.title="playwright-slim-ci" \
+      org.opencontainers.image.description="Slim Debian image with Python and Playwright Chromium only, tuned for CI" \
+      org.opencontainers.image.source="https://github.com/raviteja-doppalapudi/playwright-slim-ci" \
+      org.opencontainers.image.url="https://github.com/raviteja-doppalapudi/playwright-slim-ci" \
+      org.opencontainers.image.documentation="https://github.com/raviteja-doppalapudi/playwright-slim-ci#readme" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="v${PLAYWRIGHT_VERSION}-python" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.base.name="docker.io/library/python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE}" \
+      dev.playwright.version="${PLAYWRIGHT_VERSION}" \
+      dev.playwright.chromium.version="${CHROMIUM_VERSION}" \
+      dev.playwright.chromium.revision="${CHROMIUM_REVISION}" \
+      dev.playwright-slim-ci.variant="python"
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    DEBIAN_FRONTEND=noninteractive \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    VIRTUAL_ENV=/opt/venv \
+    PATH=/opt/venv/bin:$PATH \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is required" >&2; exit 1; } \
+    && printf '%s\n' \
+        'path-exclude=/usr/share/doc/*' \
+        'path-include=/usr/share/doc/*/copyright' \
+        'path-exclude=/usr/share/man/*' \
+        'path-exclude=/usr/share/info/*' \
+        'path-exclude=/usr/share/groff/*' \
+        'path-exclude=/usr/share/lintian/*' \
+        'path-exclude=/usr/share/locale/*' \
+        'path-include=/usr/share/locale/en*' \
+        > /etc/dpkg/dpkg.cfg.d/01-slim \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        tini \
+        fontconfig \
+        fonts-liberation \
+        fonts-noto-core \
+        fonts-noto-cjk \
+        fonts-noto-color-emoji \
+    && groupadd --gid "${PWUSER_GID}" pwuser \
+    && useradd --uid "${PWUSER_UID}" --gid pwuser --create-home --shell /bin/bash pwuser \
+    && python -m venv "${VIRTUAL_ENV}" \
+    && pip install "playwright==${PLAYWRIGHT_VERSION}" \
+    && mkdir -p "${PLAYWRIGHT_BROWSERS_PATH}" \
+    && playwright install --with-deps ${PLAYWRIGHT_INSTALL_FLAGS} chromium \
+    && if [ "${STRIP_CHROMIUM_LOCALES}" = "true" ]; then \
+         find "${PLAYWRIGHT_BROWSERS_PATH}" -type d -name locales -path '*chrome*' \
+           -exec find {} -type f -name '*.pak' ! -name 'en-US.pak' -delete \; ; \
+       fi \
+    && mkdir -p /etc/playwright-slim-ci \
+    && { \
+         echo "variant=python"; \
+         echo "playwright=${PLAYWRIGHT_VERSION}"; \
+         echo "python=$(python --version | cut -d' ' -f2)"; \
+         playwright install --dry-run chromium \
+           | sed -nE 's/^(Chrome for Testing|Chromium) ([0-9.]+) \(playwright chromium v([0-9]+)\).*/chromium=\2\nchromium_revision=\3/p'; \
+         echo "debian=$(cat /etc/debian_version)"; \
+         echo "arch=$(dpkg --print-architecture)"; \
+       } > /etc/playwright-slim-ci/versions \
+    && chown -R pwuser:0 "${PLAYWRIGHT_BROWSERS_PATH}" "${VIRTUAL_ENV}" /home/pwuser \
+    && chmod -R g=u,a+rX "${PLAYWRIGHT_BROWSERS_PATH}" "${VIRTUAL_ENV}" /home/pwuser \
+    && chmod 0755 /usr/local/bin/entrypoint.sh \
+    && fc-cache -f >/dev/null \
+    && find "${VIRTUAL_ENV}" -depth -type d -name __pycache__ -exec rm -rf {} + \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \
+              /var/log/apt/* /var/log/dpkg.log \
+              /usr/share/doc/*/changelog* /usr/share/man/* /usr/share/info/* \
+              /root/.cache /tmp/* /var/tmp/*
+
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+
+# Numeric so Kubernetes `runAsNonRoot: true` can verify it.
+USER ${PWUSER_UID}:${PWUSER_GID}
+WORKDIR /home/pwuser
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+CMD ["bash"]

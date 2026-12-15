@@ -1,0 +1,6 @@
+node_modules/
+__pycache__/
+smoke-out/
+benchmark-results.md
+test-results/
+playwright-report/
