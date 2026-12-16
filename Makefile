@@ -3,7 +3,8 @@
 #   make build test            # build both variants for your machine and smoke-test them
 #   make build-node PLAYWRIGHT_VERSION=1.66.0
 #   make lint
-#   make benchmark             # needs the image pushed (or SKIP_PULL=1 for local images)
+#   make benchmark             # published GHCR image vs. official image
+#   make benchmark-local       # your local build (make build-node first) vs. official image
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
@@ -11,6 +12,7 @@ SHELL := /usr/bin/env bash
 
 PLAYWRIGHT_VERSION ?= $(shell curl -fsSL https://registry.npmjs.org/playwright/latest | sed -E 's/.*"version":"([^"]+)".*/\1/')
 IMAGE     ?= playwright-slim-ci
+PUBLISHED_IMAGE ?= ghcr.io/raviteja-doppalapudi/playwright-slim-ci
 TAG       ?= v$(PLAYWRIGHT_VERSION)
 NODE_IMAGE   := $(IMAGE):$(TAG)
 PYTHON_IMAGE := $(IMAGE):$(TAG)-python
@@ -77,9 +79,12 @@ lint-shell:
 lint-actions:
 	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo rhysd/actionlint:latest -color
 
-.PHONY: benchmark check-upstream
-benchmark: ## Compare size, pull and launch time with mcr.microsoft.com/playwright
-	PLAYWRIGHT_VERSION=$(PLAYWRIGHT_VERSION) SLIM_IMAGE=$${SLIM_IMAGE:-$(NODE_IMAGE)} PLATFORM=$(PLATFORM) scripts/benchmark.sh
+.PHONY: benchmark benchmark-local check-upstream
+benchmark: ## Compare the published image with mcr.microsoft.com/playwright (size, pull, launch)
+	PLAYWRIGHT_VERSION=$(PLAYWRIGHT_VERSION) SLIM_IMAGE=$${SLIM_IMAGE:-$(PUBLISHED_IMAGE):$(TAG)} PLATFORM=$(PLATFORM) scripts/benchmark.sh
+
+benchmark-local: ## Same, for the locally built image (no registry size or pull time)
+	PLAYWRIGHT_VERSION=$(PLAYWRIGHT_VERSION) SLIM_IMAGE=$(NODE_IMAGE) SKIP_PULL=1 PLATFORM=$(PLATFORM) scripts/benchmark.sh
 
 check-upstream: ## Show which Playwright versions still need an image
 	scripts/check-upstream.sh
