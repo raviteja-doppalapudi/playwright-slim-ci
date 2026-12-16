@@ -141,7 +141,7 @@ docker compose run --rm update-snapshots
 | `vX.Y.Z-python`, `vX.Y-python`, `latest-python`, `vX.Y.Z-python-YYYYMMDD` | Python 3.12 + Playwright X.Y.Z Chromium | as above |
 
 Registries: `ghcr.io/raviteja-doppalapudi/playwright-slim-ci` (primary) and, when enabled,
-`docker.io/raviteja-doppalapudi/playwright-slim-ci` (mirror). Every tag is a manifest list for
+Docker Hub (mirror, `docker.io/<DOCKERHUB_USERNAME>/playwright-slim-ci`). Every tag is a manifest list for
 `linux/amd64` and `linux/arm64`. New Playwright releases are picked up within about 6 hours.
 
 ## Migrating from `mcr.microsoft.com/playwright`
@@ -333,7 +333,8 @@ project keep going.
 ## Maintaining this repository
 
 - Package visibility: after the first publish, set the GHCR package to **public** and link it to this repository (Package settings).
-- Docker Hub mirror: set the repository variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`.
+- Docker Hub mirror: set the repository variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`. Docker IDs allow only letters and digits, so the mirror lives under that username, not under the GitHub owner name.
+- Usage statistics: add the `STATS_TOKEN` secret (fine-grained token, this repository only, Administration and Metadata read-only). The `usage-stats` workflow then saves traffic, stars, pulls and public references daily to the `usage-stats` branch; GitHub itself keeps traffic for only 14 days.
 - Runners: arm64 builds use GitHub's `ubuntu-24.04-arm` runners (free for public repositories). Override with the `ARM64_RUNNER` / `AMD64_RUNNER` variables.
 - Vulnerability gate: `TRIVY_GATE_SEVERITY` variable (default `CRITICAL`).
 - GitHub disables scheduled workflows after 60 days without repository activity; re-enable `upstream-sync` if that happens.

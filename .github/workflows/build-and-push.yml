@@ -48,7 +48,9 @@ concurrency:
 
 env:
   IMAGE_GHCR: ghcr.io/raviteja-doppalapudi/playwright-slim-ci
-  IMAGE_DOCKERHUB: docker.io/raviteja-doppalapudi/playwright-slim-ci
+  # A Docker ID may contain only letters and digits, so the Docker Hub
+  # namespace comes from DOCKERHUB_USERNAME, not from the GitHub owner name.
+  IMAGE_DOCKERHUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/playwright-slim-ci
   # Docker Hub mirroring switches on when the repository variable
   # DOCKERHUB_USERNAME is set (and the DOCKERHUB_TOKEN secret exists).
   DOCKERHUB_ENABLED: ${{ vars.DOCKERHUB_USERNAME != '' }}

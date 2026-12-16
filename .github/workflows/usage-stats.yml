@@ -1,0 +1,101 @@
+# Daily: save repository traffic (GitHub keeps only 14 days), stars, GHCR
+# downloads, Docker Hub pulls and public references to the image, as CSV files
+# on the `usage-stats` branch. Each run is a dated commit, so the branch history
+# is the long-term record. On the 1st of each month the repository and package
+# pages are also captured by the Internet Archive as an independent timestamp.
+#
+# Setup (once):
+#   1. Create a fine-grained personal access token limited to this repository,
+#      with "Administration: read-only" (needed for traffic) and
+#      "Metadata: read-only". Set the longest expiry you are comfortable with.
+#   2. Add it as the repository secret STATS_TOKEN.
+#   3. Optional: set the repository variable DOCKERHUB_USERNAME (already used
+#      by the Docker Hub mirror) so Docker Hub pulls are recorded too.
+#   4. Run this workflow once by hand (Actions > usage-stats > Run workflow).
+name: usage-stats
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: usage-stats
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collect and commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # push to the usage-stats branch
+    steps:
+      - name: Check out the collector
+        uses: actions/checkout@v4
+        with:
+          path: src
+          persist-credentials: false
+
+      - name: Check out the usage-stats branch
+        id: data
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: usage-stats
+          path: usage-stats
+
+      - name: Create the usage-stats branch on first run
+        if: steps.data.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf usage-stats && mkdir usage-stats && cd usage-stats
+          git init -q -b usage-stats
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Collect
+        env:
+          STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+          DOCKERHUB_REPO: ${{ vars.DOCKERHUB_USERNAME != '' && format('{0}/playwright-slim-ci', vars.DOCKERHUB_USERNAME) || '' }}
+          DATA_DIR: usage-stats
+        run: |
+          if [[ -z "$STATS_TOKEN" ]]; then
+            echo "::error::Add the STATS_TOKEN secret (see the comment at the top of this workflow)."
+            exit 1
+          fi
+          python3 src/scripts/collect-usage-stats.py
+
+      - name: Commit
+        if: always()
+        working-directory: usage-stats
+        run: |
+          [[ -f SUMMARY.md ]] || exit 0
+          cp SUMMARY.md README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git commit -q -m "usage stats $(date -u +%Y-%m-%d)"
+          git push -q origin HEAD:usage-stats
+
+      - name: Monthly Internet Archive snapshot
+        if: always()
+        continue-on-error: true
+        run: |
+          [[ "$(date -u +%d)" == "01" || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] || exit 0
+          name="${GITHUB_REPOSITORY#*/}"
+          for url in \
+            "https://github.com/${GITHUB_REPOSITORY}" \
+            "https://github.com/${GITHUB_REPOSITORY}/stargazers" \
+            "https://github.com/${GITHUB_REPOSITORY}/pkgs/container/${name}" \
+            "https://github.com/${GITHUB_REPOSITORY}/blob/usage-stats/README.md"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "https://web.archive.org/save/${url}") || code=err
+            echo "archive ${url}: ${code}"
+            sleep 10
+          done
