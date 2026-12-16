@@ -140,9 +140,14 @@ docker compose run --rm update-snapshots
 | `vX.Y.Z-YYYYMMDD` | One specific build | **Never**, pin this (or a digest) for full reproducibility |
 | `vX.Y.Z-python`, `vX.Y-python`, `latest-python`, `vX.Y.Z-python-YYYYMMDD` | Python 3.12 + Playwright X.Y.Z Chromium | as above |
 
-Registries: `ghcr.io/raviteja-doppalapudi/playwright-slim-ci` (primary) and, when enabled,
-Docker Hub (mirror, `docker.io/<DOCKERHUB_USERNAME>/playwright-slim-ci`). Every tag is a manifest list for
+Registries: `ghcr.io/raviteja-doppalapudi/playwright-slim-ci` (primary) and
+[`docker.io/ravitejareenu/playwright-slim-ci`](https://hub.docker.com/r/ravitejareenu/playwright-slim-ci) (mirror, same digests). Every tag is a manifest list for
 `linux/amd64` and `linux/arm64`. New Playwright releases are picked up within about 6 hours.
+
+```sh
+docker pull ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0
+docker pull ravitejareenu/playwright-slim-ci:v1.66.0   # Docker Hub mirror
+```
 
 ## Migrating from `mcr.microsoft.com/playwright`
 
