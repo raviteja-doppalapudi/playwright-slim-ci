@@ -1,0 +1,37 @@
+# Run your Playwright suite locally in the same image CI uses, so screenshots
+# match pixel for pixel. Put this file in your project root, then:
+#
+#   docker compose run --rm e2e                    # run the tests
+#   docker compose run --rm update-snapshots       # refresh visual baselines
+#   docker compose run --rm e2e npx playwright test --ui-host=0.0.0.0 --ui-port=8080
+#
+# On Linux, set UID/GID so files written to the project belong to you:
+#   UID=$(id -u) GID=$(id -g) docker compose run --rm e2e
+
+x-playwright: &playwright
+  image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0
+  # Host IPC = full-size /dev/shm for Chromium.
+  ipc: host
+  user: "${UID:-1001}:${GID:-1001}"
+  working_dir: /work
+  environment:
+    CI: "true"
+    HOME: /tmp
+    npm_config_cache: /tmp/.npm
+  volumes:
+    # Note: node_modules is shared with the host. `npm ci` below installs Linux
+    # builds of any native packages; run `npm ci` again on a macOS/Windows host
+    # before using node_modules there.
+    - .:/work
+
+services:
+  e2e:
+    <<: *playwright
+    command: sh -c "npm ci && npx playwright test"
+    ports:
+      - "8080:8080"
+      - "9323:9323"
+
+  update-snapshots:
+    <<: *playwright
+    command: sh -c "npm ci && npx playwright test --update-snapshots"

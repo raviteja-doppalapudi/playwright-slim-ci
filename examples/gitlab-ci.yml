@@ -1,0 +1,52 @@
+# Copy into your project's .gitlab-ci.yml.
+#
+# Keep the image tag and the @playwright/test version in package.json in step.
+# The image runs as uid 1001 by default, which works on rootless runners,
+# OpenShift (random UID, GID 0) and hardened Kubernetes pods.
+
+stages:
+  - test
+
+variables:
+  # Keep the npm cache inside the project dir so GitLab can cache it.
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+
+e2e:
+  stage: test
+  image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0
+  parallel: 4
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+  script:
+    - npm ci
+    - npx playwright test --shard="${CI_NODE_INDEX}/${CI_NODE_TOTAL}" --reporter=line,junit
+  variables:
+    PLAYWRIGHT_JUNIT_OUTPUT_NAME: results.xml
+  artifacts:
+    when: always
+    expire_in: 2 weeks
+    paths:
+      - playwright-report/
+      - test-results/
+    reports:
+      junit: results.xml
+
+e2e-python:
+  stage: test
+  image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0-python
+  script:
+    - pip install -r requirements.txt
+    - pytest --browser chromium --junitxml=results.xml
+  artifacts:
+    when: always
+    reports:
+      junit: results.xml
+
+# /dev/shm on GitLab runners
+# - Docker executor: the default is 64 MB. Playwright already passes
+#   --disable-dev-shm-usage to Chromium, so tests work, but you can raise it in
+#   the runner's config.toml:  [runners.docker] shm_size = 1073741824
+# - Kubernetes executor: mount a memory-backed emptyDir at /dev/shm, see
+#   https://docs.gitlab.com/runner/executors/kubernetes/ (volumes.empty_dir).

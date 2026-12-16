@@ -1,0 +1,5 @@
+# Apt package versions are not pinned on purpose: images are rebuilt weekly to
+# pick up Debian security fixes, and Playwright pins its own browser build.
+ignored:
+  - DL3008
+failure-threshold: warning
