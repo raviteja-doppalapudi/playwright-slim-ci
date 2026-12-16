@@ -19,6 +19,34 @@ FROM node:${NODE_VERSION}-${DEBIAN_RELEASE}-slim AS node
 
 FROM debian:${DEBIAN_RELEASE}-slim
 
+# Fonts are their own layer, so runners download it in parallel with the rest.
+# It comes before the version build-args so the build cache can reuse it.
+# First tell dpkg never to unpack docs, man pages or non-English locales.
+# The fixed directory times keep the font caches built below valid: fontconfig
+# compares them to the nanosecond, but image layers round them to seconds and
+# can drop a change to a directory's time alone. So every RUN that adds or
+# removes fonts must end up with this same value.
+RUN printf '%s\n' \
+        'path-exclude=/usr/share/doc/*' \
+        'path-include=/usr/share/doc/*/copyright' \
+        'path-exclude=/usr/share/man/*' \
+        'path-exclude=/usr/share/info/*' \
+        'path-exclude=/usr/share/groff/*' \
+        'path-exclude=/usr/share/lintian/*' \
+        'path-exclude=/usr/share/locale/*' \
+        'path-include=/usr/share/locale/en*' \
+        > /etc/dpkg/dpkg.cfg.d/01-slim \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        fonts-liberation \
+        fonts-noto-core \
+        fonts-noto-cjk \
+        fonts-noto-color-emoji \
+    && find /usr/share/fonts -type d -exec touch -d @1700000000 {} + \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \
+              /var/cache/fontconfig/* /var/log/apt/* /var/log/dpkg.log
+
 ARG DEBIAN_RELEASE
 ARG PLAYWRIGHT_VERSION
 # Extra flags for `playwright install`. The default builds a headless-only
@@ -71,20 +99,9 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# Everything that adds bytes happens in this single layer, so nothing deleted
-# at the end is left behind in an earlier layer.
+# System libraries. Each RUN deletes its own leftovers, so nothing removed here
+# or below is left behind in an earlier layer.
 RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is required" >&2; exit 1; } \
-    # 1. Tell dpkg never to unpack docs, man pages or non-English locales.
-    && printf '%s\n' \
-        'path-exclude=/usr/share/doc/*' \
-        'path-include=/usr/share/doc/*/copyright' \
-        'path-exclude=/usr/share/man/*' \
-        'path-exclude=/usr/share/info/*' \
-        'path-exclude=/usr/share/groff/*' \
-        'path-exclude=/usr/share/lintian/*' \
-        'path-exclude=/usr/share/locale/*' \
-        'path-include=/usr/share/locale/en*' \
-        > /etc/dpkg/dpkg.cfg.d/01-slim \
     && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && if [ -e /usr/local/lib/node_modules/corepack/dist/corepack.js ]; then \
@@ -94,35 +111,47 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
     && npm install --prefix /tmp/cross-spawn --no-save "cross-spawn@${CROSS_SPAWN_VERSION}" \
     && cp -R /tmp/cross-spawn/node_modules/cross-spawn/. \
          /usr/local/lib/node_modules/npm/node_modules/cross-spawn/ \
-    # 2. Base packages: TLS roots, tini (PID 1) and fonts for visual parity.
+    # 1. Base packages: TLS roots, tini (PID 1) and fontconfig.
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         tini \
         fontconfig \
-        fonts-liberation \
-        fonts-noto-core \
-        fonts-noto-cjk \
-        fonts-noto-color-emoji \
-    # 3. Non-root user matching the GitHub-hosted runner UID (1001).
+    # 2. Non-root user matching the GitHub-hosted runner UID (1001).
     && groupadd --gid "${PWUSER_GID}" pwuser \
     && useradd --uid "${PWUSER_UID}" --gid pwuser --create-home --shell /bin/bash pwuser \
-    # 4. Playwright CLI (kept only for diagnostics) + Chromium + its system deps.
-    && mkdir -p /opt/playwright "${PLAYWRIGHT_BROWSERS_PATH}" \
+    # 3. Playwright CLI (kept only for diagnostics) + Chromium's system deps.
+    && mkdir -p /opt/playwright \
     && npm install --prefix /opt/playwright --omit=dev --no-save "playwright@${PLAYWRIGHT_VERSION}" \
-    && /opt/playwright/node_modules/.bin/playwright install --with-deps ${PLAYWRIGHT_INSTALL_FLAGS} chromium \
-    # Playwright's --with-deps also pulls in fonts that fontconfig ranks above
+    && /opt/playwright/node_modules/.bin/playwright install-deps chromium \
+    # Playwright's dependency list includes fonts that fontconfig ranks above
     # Noto for Korean, Arabic and Devanagari. Drop them so Noto is used.
     && apt-get purge -y \
         fonts-freefont-ttf \
         fonts-ipafont-gothic \
         fonts-tlwg-loma-otf \
         fonts-wqy-zenhei \
+    # It also includes Xvfb, which pulls in Mesa and LLVM (~165 MB unpacked).
+    # Only headed mode uses it; the headless shell renders with its own
+    # SwiftShader. Keep it when the full browser is installed.
+    && if [[ " ${PLAYWRIGHT_INSTALL_FLAGS} " == *" --only-shell "* ]]; then \
+         apt-get purge -y --autoremove xvfb; \
+       fi \
+    && find /usr/share/fonts -type d -exec touch -d @1700000000 {} + \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \
+              /var/log/apt/* /var/log/dpkg.log \
+              /usr/share/doc/*/changelog* /usr/share/man/* /usr/share/info/* \
+              /root/.npm /root/.cache /tmp/* /var/tmp/*
+
+# Chromium, in its own layer.
+RUN mkdir -p "${PLAYWRIGHT_BROWSERS_PATH}" \
+    && /opt/playwright/node_modules/.bin/playwright install ${PLAYWRIGHT_INSTALL_FLAGS} chromium \
     && if [ "${STRIP_CHROMIUM_LOCALES}" = "true" ]; then \
          find "${PLAYWRIGHT_BROWSERS_PATH}" -type d -name locales -path '*chrome*' \
            -exec find {} -type f -name '*.pak' ! -name 'en-US.pak' -delete \; ; \
        fi \
-    # 5. Record exact versions inside the image (per architecture).
+    # 4. Record exact versions inside the image (per architecture).
     && mkdir -p /etc/playwright-slim-ci \
     && { \
          echo "variant=node"; \
@@ -133,26 +162,18 @@ RUN test -n "${PLAYWRIGHT_VERSION}" || { echo "PLAYWRIGHT_VERSION build-arg is r
          echo "debian=$(cat /etc/debian_version)"; \
          echo "arch=$(dpkg --print-architecture)"; \
        } > /etc/playwright-slim-ci/versions \
-    # 6. Permissions: pwuser owns the browsers; group 0 gets the same rights so
+    # 5. Permissions: pwuser owns the browsers; group 0 gets the same rights so
     #    OpenShift's random-UID/GID-0 pods work too.
     && chown -R pwuser:0 "${PLAYWRIGHT_BROWSERS_PATH}" /home/pwuser \
     && chmod -R g=u,a+rX "${PLAYWRIGHT_BROWSERS_PATH}" /home/pwuser \
     && chmod 0755 /usr/local/bin/entrypoint.sh \
-    # Font caches. Image layers keep whole-second mtimes but fontconfig compares
-    # nanoseconds, so round the directories first or every cache is rejected.
-    # Chromium bundles its own fontconfig with another cache format: launch it
-    # once as root so that cache lands in /var/cache/fontconfig too. Without
-    # this, the first launch in every container rescans all fonts (~200 ms).
-    && find /usr/share/fonts /usr/local/share/fonts -type d -exec touch -d "@$(date +%s)" {} + \
+    # Font caches. Chromium bundles its own fontconfig with another cache format:
+    # launch it once as root so that cache lands in /var/cache/fontconfig too.
+    # Without this, the first launch in every container rescans all fonts (~200 ms).
     && fc-cache -f >/dev/null \
     && mkdir -p /tmp/warm-home \
     && HOME=/tmp/warm-home node -e 'require("/opt/playwright/node_modules/playwright").chromium.launch().then((b) => b.close())' \
-    # 7. Strip everything that is not needed at runtime.
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \
-              /var/log/apt/* /var/log/dpkg.log \
-              /usr/share/doc/*/changelog* /usr/share/man/* /usr/share/info/* \
-              /root/.npm /root/.cache /tmp/* /var/tmp/*
+    && rm -rf /root/.npm /root/.cache /tmp/* /var/tmp/*
 
 # Set after the install so downstream `npm ci` never re-downloads browsers.
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1

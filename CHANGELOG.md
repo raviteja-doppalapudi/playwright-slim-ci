@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `docker/Dockerfile.node`: Node.js 22 LTS + Playwright Chromium on `debian:bookworm-slim`.
 - `docker/Dockerfile.python`: Python 3.12 + Playwright Chromium (virtualenv at `/opt/venv`).
 - Chromium only (Firefox and WebKit are never downloaded); docs, man pages, apt lists
-  and non-English locales stripped in a single layer.
+  and non-English locales never reach an image layer.
 - `tini` as PID 1, numeric non-root user `pwuser` (UID/GID 1001), group-0 permissions
   for OpenShift random UIDs, `HOME` fallback for UIDs without a writable home.
 - Noto core, Noto CJK, Noto Color Emoji and Liberation fonts.
@@ -35,6 +35,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The images are now headless only: they ship Chromium's headless shell without the full
   browser. Headed mode, browser extensions and `channel: 'chromium'` need the full browser,
   which can be added in a derived image or with an empty `PLAYWRIGHT_INSTALL_FLAGS` build argument.
+- Headless-only images no longer include Xvfb, which only headed mode uses, or the Mesa and
+  LLVM packages it pulled in. Builds that include the full browser keep it.
+- Fonts, system libraries and the browser are separate layers, so they download in parallel.
+- Published layers are compressed with zstd instead of gzip. Pulling them needs Docker Engine 23+
+  or containerd 1.5+.
 
 ### Fixed
 

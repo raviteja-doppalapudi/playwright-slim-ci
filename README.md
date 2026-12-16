@@ -32,7 +32,7 @@ hardened for the places CI actually runs.
 
 | Problem in CI | What this image does |
 |---|---|
-| ~1 GB compressed / ~2.6 GB unpacked image, slow cold pulls on ephemeral runners | Only Chromium is installed. Firefox and WebKit (~614 MB unpacked in the official image) are never downloaded; apt lists, docs, man pages and non-English locales are stripped in the same layer |
+| ~1 GB compressed / ~2.6 GB unpacked image, slow cold pulls on ephemeral runners | Only Chromium is installed. Firefox and WebKit (~614 MB unpacked in the official image) are never downloaded; apt lists, docs, man pages and non-English locales are stripped in the layer that would add them. Layers are zstd-compressed (needs Docker 23+ or containerd 1.5+) |
 | Screenshots with `□□□` tofu, or that differ between a laptop and CI | Noto (core, CJK, color emoji) and Liberation fonts. The smoke test checks, through the DevTools protocol, which font Chromium actually used for Latin, Japanese, Chinese, Korean, emoji, Arabic and Devanagari |
 | Chromium crashes on Docker's 64 MB `/dev/shm` | Every build is smoke-tested with `--shm-size=64m` and concurrent heavy pages. Docs below for `--ipc=host` / `--shm-size` |
 | Zombie `chrome` processes, jobs that ignore cancel | [`tini`](https://github.com/krallin/tini) is PID 1: reaps zombies and forwards `SIGTERM` |
@@ -270,9 +270,14 @@ Either extend the published image:
 ```dockerfile
 FROM ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0
 USER root
-RUN npx -y playwright@1.66.0 install --no-shell chromium && chmod -R a+rX /ms-playwright
-USER 1001
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb \
+    && rm -rf /var/lib/apt/lists/* \
+    && npx -y playwright@1.66.0 install --no-shell chromium \
+    && chmod -R a+rX /ms-playwright
+USER 1001:1001
 ```
+
+(On the `-python` image, use `playwright install --no-shell chromium` instead of the `npx` line.)
 
 or build it in from source:
 
@@ -280,7 +285,8 @@ or build it in from source:
 make build PLAYWRIGHT_VERSION=1.66.0 BUILD_ARGS="--build-arg PLAYWRIGHT_INSTALL_FLAGS="
 ```
 
-Headed mode also needs a display. Xvfb is in the image (`xvfb-run` is not usable, it needs `xauth`):
+Headed mode also needs a display. Both options above include Xvfb, which the published image leaves out
+(start it directly: `xvfb-run` also needs `xauth`):
 
 ```sh
 Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp & export DISPLAY=:99
