@@ -50,17 +50,17 @@ Playwright **v1.66.0**, `linux/amd64`:
 
 | | `playwright-slim-ci:v1.66.0` | `mcr.microsoft.com/playwright:v1.66.0-noble` | Saving |
 |---|---|---|---|
-| Compressed size (bytes pulled) | **414 MB** (arm64: 412 MB) | **999 MB** (arm64: 978 MB) | 59% (arm64: 58%) |
-| Unpacked size | **984 MB** | **2.60 GB** | 62% |
+| Compressed size (bytes pulled) | **320 MB** (arm64: 317 MB) | **999 MB** (arm64: 978 MB) | 68% |
+| Unpacked size | **769 MB** | **2.60 GB** | 70% |
 | Browsers included | Chromium headless shell (+ ffmpeg) | Chromium, Firefox, WebKit | |
-| Cold pull time | **44.5 s** | **58.0 s** | 23% (varies with the network) |
-| Chromium launch + first screenshot | 191 ms | 204 ms | about the same (within run-to-run noise) |
-| `docker run` wall time for that script | 0.8 s | 0.9 s | about the same |
+| Cold pull time | **27.9 s** | **60.4 s** | 54% (varies with the network) |
+| Chromium launch + first screenshot | 191 ms | 165 ms | about the same (171 ms and 176 ms over 11 alternating runs) |
+| `docker run` wall time for that script | 1.0 s | 0.9 s | about the same |
 | Default user | `pwuser` (1001) | `root` | |
 | PID 1 | `tini` | your command (no init) | |
 | Smoke-test font check (Noto for CJK, Arabic, Devanagari) | must pass to publish | fails: Korean falls back to WenQuanYi Zen Hei, Arabic to FreeSerif, Devanagari to FreeSans (measured) | |
 
-Python variant (amd64, compressed): **432 MB**, against **1.06 GB** for the official `mcr.microsoft.com/playwright/python:v1.66.0-noble`.
+Python variant (amd64, compressed): **337 MB**, against **1.06 GB** for the official `mcr.microsoft.com/playwright/python:v1.66.0-noble`.
 
 Reproduce on your own machine (measures compressed size from the registry, unpacked size, cold pull time and launch time, median of 3 runs):
 
