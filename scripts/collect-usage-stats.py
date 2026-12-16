@@ -14,8 +14,7 @@ What it records:
   data/daily.csv                           one snapshot row per run: stars,
                                            forks, watchers, GHCR downloads,
                                            Docker Hub pulls, code references
-  data/stargazers.csv                      every stargazer with starred_at and
-                                           basic public profile facts
+  data/stars.csv                           stars per day (no usernames)
   data/code-references.csv                 public files on GitHub that reference
                                            the image, with the date first seen
   SUMMARY.md                               human-readable roll-up
@@ -165,36 +164,15 @@ def collect_repo(gh: GitHub, repo: str) -> dict:
     }
 
 
-def collect_stargazers(gh: GitHub, repo: str, data: Path) -> int:
-    path = data / "stargazers.csv"
-    known = read_csv(path, "login")
-    fields = ["login", "starred_at", "account_created", "followers",
-              "public_repos", "company", "location", "profile_url"]
-    current = {}
+def collect_star_dates(gh: GitHub, repo: str, data: Path) -> None:
+    """Stars per day. The output is public, so who starred is never saved."""
+    days: dict[str, int] = {}
     for item in gh.paged(f"/repos/{repo}/stargazers", "application/vnd.github.star+json"):
-        login = item["user"]["login"]
-        row = known.get(login)
-        if row is None:
-            try:
-                user, _ = gh.get(f"/users/{login}")
-            except RuntimeError as err:
-                log(f"  profile lookup failed for {login}: {err}")
-                user = {}
-            row = {
-                "login": login,
-                "account_created": (user.get("created_at") or "")[:10],
-                "followers": user.get("followers", ""),
-                "public_repos": user.get("public_repos", ""),
-                "company": (user.get("company") or "").strip(),
-                "location": (user.get("location") or "").strip(),
-                "profile_url": f"https://github.com/{login}",
-            }
-        row["starred_at"] = item["starred_at"]
-        current[login] = row
-    # People who unstar drop out: the file always matches the live list, and the
-    # git history of this file shows every change.
-    write_csv(path, fields, sorted(current.values(), key=lambda r: r["starred_at"]))
-    return len(current)
+        day = item["starred_at"][:10]
+        days[day] = days.get(day, 0) + 1
+    # Rebuilt from the live list on every run, so removed stars drop out.
+    write_csv(data / "stars.csv", ["date", "new_stars"],
+              [{"date": d, "new_stars": days[d]} for d in sorted(days)])
 
 
 def parse_count(text: str) -> int | None:
@@ -291,7 +269,6 @@ def write_summary(data: Path, repo: str) -> None:
     views = read_csv(data / "views.csv", "date")
     clones = read_csv(data / "clones.csv", "date")
     refs = list(read_csv(data / "code-references.csv", "url").values())
-    stargazers = list(read_csv(data / "stargazers.csv", "login").values())
 
     def total(rows, field):
         return sum(int(r[field] or 0) for r in rows.values())
@@ -313,9 +290,8 @@ def write_summary(data: Path, repo: str) -> None:
         f"| Repositories referencing the image (ever seen) | {len({r['repository'] for r in refs})} |",
         f"| Page views recorded since {min(views) if views else '-'} | {total(views, 'count')} |",
         f"| Git clones recorded since {min(clones) if clones else '-'} | {total(clones, 'count')} |",
-        f"| Stargazers with a company listed | {sum(1 for s in stargazers if s.get('company'))} |",
         "",
-        "Files: `data/daily.csv`, `data/views.csv`, `data/clones.csv`, `data/stargazers.csv`,",
+        "Files: `data/daily.csv`, `data/views.csv`, `data/clones.csv`, `data/stars.csv`,",
         "`data/code-references.csv`, `data/referrers/`, `data/paths/`.",
         "",
     ]
@@ -347,7 +323,7 @@ def main() -> int:
     steps = [
         ("traffic", lambda: collect_traffic(gh, repo, data)),
         ("repo", lambda: snapshot.update(collect_repo(gh, repo))),
-        ("stargazers", lambda: collect_stargazers(gh, repo, data)),
+        ("star dates", lambda: collect_star_dates(gh, repo, data)),
         ("ghcr", lambda: snapshot.update(ghcr_downloads=collect_ghcr(owner, name, package))),
         ("dockerhub", lambda: snapshot.update(dockerhub_pulls=collect_dockerhub(dockerhub_repo))),
         ("code refs", lambda: snapshot.update(code_ref_repos=collect_code_refs(gh, repo, refs, data))),

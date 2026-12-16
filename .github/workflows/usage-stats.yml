@@ -92,7 +92,6 @@ jobs:
           name="${GITHUB_REPOSITORY#*/}"
           for url in \
             "https://github.com/${GITHUB_REPOSITORY}" \
-            "https://github.com/${GITHUB_REPOSITORY}/stargazers" \
             "https://github.com/${GITHUB_REPOSITORY}/pkgs/container/${name}" \
             "https://github.com/${GITHUB_REPOSITORY}/blob/usage-stats/README.md"; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "https://web.archive.org/save/${url}") || code=err
