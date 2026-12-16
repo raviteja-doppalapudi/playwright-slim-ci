@@ -1,0 +1,105 @@
+# Runs a real Playwright Test project the way users run it: as a GitHub Actions
+# container job, on GitHub-hosted amd64 and arm64 runners, with actions/checkout,
+# npm and the default image user. A second job runs the same suite the usual
+# way without a container (setup-node + `playwright install --with-deps`), so
+# the Actions page shows both job times side by side.
+name: in-the-wild
+
+on:
+  workflow_run:
+    workflows: [build-and-push, upstream-sync]
+    types: [completed]
+  schedule:
+    - cron: "23 5 * * 3" # weekly, catches registry or runner changes
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to test"
+        default: "latest"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/raviteja-doppalapudi/playwright-slim-ci
+
+jobs:
+  node:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: Container job (node, ${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:${{ inputs.tag || 'latest' }}
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: examples/sample-project
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show image versions
+        run: cat /etc/playwright-slim-ci/versions && id
+      - name: Install @playwright/test matching the image
+        run: |
+          pw=$(sed -n 's/^playwright=//p' /etc/playwright-slim-ci/versions)
+          npm install --no-audit --no-fund "@playwright/test@${pw}"
+      - name: Run tests
+        run: npx playwright test
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: in-the-wild-node-${{ matrix.runner }}
+          path: |
+            examples/sample-project/playwright-report/
+            examples/sample-project/test-results/
+          retention-days: 7
+
+  python:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: Container job (python, ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/raviteja-doppalapudi/playwright-slim-ci:${{ inputs.tag || 'latest' }}-python
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: examples/sample-project-python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install -r requirements.txt
+      - run: pytest --browser chromium
+
+  # The same suite without any container, as most projects run it today.
+  baseline:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: No container (setup-node + install --with-deps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/sample-project
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install @playwright/test and Chromium
+        run: |
+          pw=$(npm view playwright version)
+          npm install --no-audit --no-fund "@playwright/test@${pw}"
+          npx playwright install --with-deps chromium
+      - name: Run tests
+        run: npx playwright test

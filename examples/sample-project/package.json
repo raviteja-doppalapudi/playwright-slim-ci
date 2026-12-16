@@ -1,0 +1,8 @@
+{
+  "name": "playwright-slim-ci-sample",
+  "private": true,
+  "description": "Minimal Playwright Test project that the in-the-wild workflow runs inside the published image.",
+  "scripts": {
+    "test": "playwright test"
+  }
+}
