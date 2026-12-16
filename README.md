@@ -26,6 +26,8 @@ Ubuntu, root user. Most CI pipelines run **only Chromium**, and pay for the rest
 runner. `playwright-slim-ci` is the same Playwright release, cut down to what CI needs and
 hardened for the places CI actually runs.
 
+> **Needs Docker 23 or newer** (or containerd 1.5+). The layers are zstd-compressed, which older versions can't pull.
+
 > **Headless only.** The image ships Chromium's headless shell, which Playwright uses by default.
 > Testing browser extensions, or need headed mode or `channel: 'chromium'`?
 > [Add the full browser](#add-the-full-chromium-browser).
