@@ -206,7 +206,8 @@ if any of the sample scripts falls back to a non-Noto font or if emoji render in
 ## Verify what you pull
 
 Every published manifest is signed with [Sigstore Cosign](https://github.com/sigstore/cosign) using
-GitHub's OIDC identity (no long-lived keys):
+GitHub's OIDC identity (no long-lived keys). Use Cosign 3: Cosign 2 doesn't read this signature format
+and reports "no signatures found".
 
 ```sh
 cosign verify ghcr.io/raviteja-doppalapudi/playwright-slim-ci:v1.66.0 \

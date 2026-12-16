@@ -108,7 +108,7 @@ jobs:
           docker pull ${image}:v${VERSION}-python
           \`\`\`
 
-          Verify the signature:
+          Verify the signature (needs Cosign 3; Cosign 2 reports "no signatures found"):
 
           \`\`\`sh
           cosign verify ${image}:v${VERSION} \\
