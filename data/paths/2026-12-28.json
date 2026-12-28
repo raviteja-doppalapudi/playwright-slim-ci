@@ -1,0 +1,62 @@
+[
+  {
+    "count": 38,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci",
+    "title": "Overview",
+    "uniques": 9
+  },
+  {
+    "count": 26,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions",
+    "title": "/actions",
+    "uniques": 1
+  },
+  {
+    "count": 5,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/workflows/build-and-push.yml",
+    "title": "/actions/workflows/build-and-push.yml",
+    "uniques": 1
+  },
+  {
+    "count": 4,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/graphs/contributors",
+    "title": "/graphs/contributors",
+    "uniques": 2
+  },
+  {
+    "count": 4,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/blob/main/README.md",
+    "title": "/blob/main/README.md",
+    "uniques": 1
+  },
+  {
+    "count": 3,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/branches",
+    "title": "/branches",
+    "uniques": 1
+  },
+  {
+    "count": 3,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/pull/1",
+    "title": "/pull/1",
+    "uniques": 1
+  },
+  {
+    "count": 2,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/runs/49574558585",
+    "title": "/actions/runs/49574558585",
+    "uniques": 1
+  },
+  {
+    "count": 2,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/runs/49590739931",
+    "title": "/actions/runs/49590739931",
+    "uniques": 1
+  },
+  {
+    "count": 2,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/compare/master",
+    "title": "/compare/master",
+    "uniques": 1
+  }
+]
