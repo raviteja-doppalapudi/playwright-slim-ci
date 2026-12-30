@@ -1,0 +1,62 @@
+[
+  {
+    "count": 28,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci",
+    "title": "Overview",
+    "uniques": 9
+  },
+  {
+    "count": 14,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions",
+    "title": "/actions",
+    "uniques": 1
+  },
+  {
+    "count": 4,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/graphs/contributors",
+    "title": "/graphs/contributors",
+    "uniques": 2
+  },
+  {
+    "count": 4,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/blob/main/README.md",
+    "title": "/blob/main/README.md",
+    "uniques": 1
+  },
+  {
+    "count": 2,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/pulse",
+    "title": "/pulse",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/runs/49841856103",
+    "title": "/actions/runs/49841856103",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/workflows/in-the-wild.yml",
+    "title": "/actions/workflows/in-the-wild.yml",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/workflows/usage-stats.yml",
+    "title": "/actions/workflows/usage-stats.yml",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/blob/main/docker/Dockerfile.python",
+    "title": "/blob/main/docker/Dockerfile.python",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/community",
+    "title": "/community",
+    "uniques": 1
+  }
+]
