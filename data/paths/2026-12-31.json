@@ -1,0 +1,32 @@
+[
+  {
+    "count": 8,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci",
+    "title": "Overview",
+    "uniques": 7
+  },
+  {
+    "count": 4,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/blob/main/README.md",
+    "title": "/blob/main/README.md",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/actions/workflows/in-the-wild.yml",
+    "title": "/actions/workflows/in-the-wild.yml",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/blob/main/docker/Dockerfile.python",
+    "title": "/blob/main/docker/Dockerfile.python",
+    "uniques": 1
+  },
+  {
+    "count": 1,
+    "path": "/raviteja-doppalapudi/playwright-slim-ci/tree/main/docker",
+    "title": "/tree/main/docker",
+    "uniques": 1
+  }
+]
